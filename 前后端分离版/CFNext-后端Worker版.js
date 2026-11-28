@@ -189,8 +189,8 @@ const e = atob,
       "):\\/\\/[^@\\s/]+@(\\[[0-9a-fA-F:]+\\]|[A-Za-z0-9.-]+)(?::(\\d{1,5}))?",
   ),
   s = new RegExp("^" + e("dmxlc3M=") + ":\\/\\/"),
-  i = "3.1.3",
-  DEPLOY_EDITION = "\u5c0f\u8bf4\u6df7\u6dc6\u7248",
+  i = "3.1.7",
+  DEPLOY_EDITION = "\u5206\u79bb\u7248",
   c = "CFN" + "ext",
   l = "luma" + "_auth",
   u = "application/octet-stream",
@@ -451,6 +451,42 @@ const e = atob,
   },
   h = new Map(),
   f = new Map();
+["cn","google","apple","microsoft","openai","spotify","youtube","netflix","disney","twitter","telegram","github","category-ads-all"].forEach(
+  (k) => {
+    d["geosite-" + k] = {
+      url:
+        "https://cdn.jsdelivr.net/gh/" +
+        e("TWV0YUN1YmVY") +
+        "/" +
+        e("bWV0YS1ydWxlcy1kYXQ=") +
+        "@sing/geo/geosite/" +
+        k +
+        ".srs",
+      ct: u,
+    };
+  },
+);
+d["geoip-cn"] = {
+  url:
+    "https://cdn.jsdelivr.net/gh/" +
+    e("TWV0YUN1YmVY") +
+    "/" +
+    e("bWV0YS1ydWxlcy1kYXQ=") +
+    "@sing/geo/geoip/cn.srs",
+  ct: u,
+};
+// 电报客户端连 DC 时直接用 IP，不经过域名，geosite-telegram 匹配不到它的流量；
+// Clash 侧一直有 TelegramIP 规则集兜底，sing-box 侧缺这一条，只能落到 final（漏网之鱼）。
+// 这里补一份 IP 规则集，让电报的 IP 直连也明确走「国外媒体」，不再依赖 final 的落点。
+d["geoip-telegram"] = {
+  url:
+    "https://cdn.jsdelivr.net/gh/" +
+    e("TWV0YUN1YmVY") +
+    "/" +
+    e("bWV0YS1ydWxlcy1kYXQ=") +
+    "@sing/geo/geoip/telegram.srs",
+  ct: u,
+};
 async function m(t, n) {
   if (((n = n || 443), Te(t))) return [{ hostname: t, port: n }];
   const r = t + ":" + n,
@@ -1532,7 +1568,15 @@ async function nt(t, n = 800, r = null, o) {
     l = 1 === c.length && "IPv6" === c[0],
     u = an(t),
     p = l ? I : u ? [...y, ...I] : y,
-    d = "custom" === i && !(t.optimizer && t.optimizer.subIncludeDefault),
+    // “追加内置”只在开启精确节点数量控制且目标数有效时生效；否则自定义模式严格只用用户来源。
+    d =
+      "custom" === i &&
+      !(
+        t.optimizer &&
+        t.optimizer.subIncludeDefault &&
+        t.nodeLimit &&
+        parseInt(t.nodeLimitCount) > 0
+      ),
     h = { f: !!t.freeCpu, b: 0, cap: 65536, n: 120 },
     f = (r, i, c, l, u) => {
       const p = a.length,
@@ -1634,11 +1678,12 @@ async function nt(t, n = 800, r = null, o) {
         !0 === t.relay || (Te(t.ip) && !Jt(t.ip)),
       );
     }),
-    !("custom" !== i || (t.optimizer && t.optimizer.subIncludeDefault)))
+    "custom" === i && d)
   )
     return a;
-  m.length ||
-    (t.preferredIPs || []).length ||
+  // 没有任何用户来源时才用内置池兜底；自定义订阅且关闭「追加内置」时不兜底，
+  // 否则用户清空自定义内容后，关闭内置的开关等于没关。
+  (m.length || (t.preferredIPs || []).length || d) ||
     (q(H.join("\n")).forEach((t) => f(t.ip, t.port || 443, t.name || "0")),
     k.forEach((t, e) =>
       f(t, 443, "\u57df\u540d-" + String(e + 1).padStart(2, "0"), void 0, !0),
@@ -1792,10 +1837,107 @@ function lt(t) {
     return !1;
   }
 }
+/* ===== 版本更新检测（基线：GitHub main 分支的 CFNext-明文版.js） ===== */
+const _UPD_REPO = e("UEFJQ05J") + "/" + e("Q0ZOZXh0");
+const _UPD_BASE = "https://raw.githubusercontent.com/" + _UPD_REPO + "/main/";
+let _updCache = null;
+function _updNums(t) {
+  const a = String(t || "").match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+  return a
+    ? [parseInt(a[1], 10), parseInt(a[2], 10), parseInt(a[3] || 0, 10)]
+    : null;
+}
+function _updCmp(t, n) {
+  const a = _updNums(t),
+    r = _updNums(n);
+  if (!a || !r) return 0;
+  for (let t = 0; t < 3; t++) if (a[t] !== r[t]) return a[t] < r[t] ? -1 : 1;
+  return 0;
+}
+function _updVerOf(t) {
+  const a = String(t || "").match(/\bVERSION\s*=\s*["']([0-9][^"']*)["']/);
+  return a ? a[1] : null;
+}
+function _updKind() {
+  return "\u5c0f\u8bf4\u6df7\u6dc6\u7248" === DEPLOY_EDITION
+    ? "\u5c0f\u8bf4\u6df7\u6dc6\u7248"
+    : "\u6df7\u6dc6\u7248" === DEPLOY_EDITION
+      ? "\u6df7\u6dc6\u7248"
+      : "\u660e\u6587\u7248";
+}
+function _updFileOf(t) {
+  return /小说混淆/.test(t)
+    ? "-小说混淆版.js"
+    : /混淆/.test(t)
+      ? "-混淆版.js"
+      : "-明文版.js";
+}
+async function _updGet(t) {
+  const n = await fetch(_UPD_BASE + encodeURIComponent(t), {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (" + 特征码字典[1] + ")",
+      "Cache-Control": "no-cache",
+    },
+    signal: AbortSignal.timeout(1e4),
+  });
+  if (!n.ok) throw new Error("HTTP " + n.status);
+  return await n.text();
+}
+async function _updCheck() {
+  const t = Date.now();
+  if (_updCache && t - _updCache.t < 6e4) return _updCache.r;
+  const kind = _updKind(),
+    base = 特征码字典[1],
+    fname = _updFileOf(kind);
+  let latest = null,
+    err = "";
+  try {
+    latest = _updVerOf(await _updGet(base + "-明文版.js"));
+  } catch (e) {
+    err = (e && e.message) || String(e);
+  }
+  if (!latest)
+    try {
+      latest = _updVerOf(await _updGet(base + fname));
+    } catch (e) {
+      err = err || (e && e.message) || String(e);
+    }
+  if (!latest)
+    return {
+      current: i,
+      kind: kind,
+      latest: null,
+      hasUpdate: !1,
+      code: "",
+      error: err || "\u4ed3\u5e93\u4e2d\u672a\u627e\u5230\u7248\u672c\u4fe1\u606f",
+    };
+  const hasUpdate = _updCmp(latest, i) > 0;
+  let code = "";
+  if (hasUpdate) {
+    try {
+      code = await _updGet(base + fname);
+    } catch (e) {}
+    if (!code && "-明文版.js" !== fname)
+      try {
+        code = await _updGet(base + "-明文版.js");
+      } catch (e) {}
+  }
+  const r = {
+    current: i,
+    kind: kind,
+    latest: latest,
+    hasUpdate: hasUpdate,
+    code: code,
+  };
+  _updCache = { t: t, r: r };
+  return r;
+}
 function ut() {
   try {
-    return "\u5c0f\u8bf4\u6df7\u6dc6\u7248" === DEPLOY_EDITION
-      ? "novel"
+    return "\u5206\u79bb\u7248" === DEPLOY_EDITION
+      ? "split"
+      : "\u5c0f\u8bf4\u6df7\u6dc6\u7248" === DEPLOY_EDITION
+        ? "novel"
       : "\u6df7\u6dc6\u7248" === DEPLOY_EDITION
         ? "obfuscated"
         : "plain";
@@ -1808,9 +1950,10 @@ async function pt(t, e) {
     r = String(t.CF_API_TOKEN || (e && e.cfApiToken) || "").trim();
   if (!n || !r) return { configured: !1 };
   const o = Date.now();
-  if (o < mt)
-    return ft && ft.data
-      ? Object.assign({}, ft.data, {
+  if (o < mt) {
+    const c = (ft && ft.data) || (await Je("quota:last:" + n, "json"));
+    return c && c.limit
+      ? Object.assign({}, c, {
           stale: !0,
           error:
             "CF API \u9650\u6d41(429)\uff0c\u663e\u793a\u7f13\u5b58\u6570\u636e\uff08\u53ef\u80fd\u6ede\u540e\uff09",
@@ -1818,8 +1961,9 @@ async function pt(t, e) {
       : {
           configured: !0,
           error:
-            "CF API \u9650\u6d41(429)\uff0c\u8bf7 15 \u5206\u949f\u540e\u518d\u8bd5",
+            "CF API \u9650\u6d41(429)\uff0c\u8bf7 3 \u5206\u949f\u540e\u518d\u8bd5",
         };
+  }
   if (ft && ft.at && o - ft.at < 3e5) return ft.data;
   try {
     const t = new Date();
@@ -1881,22 +2025,29 @@ async function pt(t, e) {
         remaining: Math.max(0, gt - d),
         updatedAt: e.toISOString(),
       };
-    return ((ft = { at: o, data: g }), g);
+    return ((ft = { at: o, data: g }), Ae("quota:last:" + n, JSON.stringify(g), "application/json", 86400), g);
   } catch (t) {
-    const e = (t && t.message) || String(t);
-    return e.indexOf("429") >= 0
-      ? ((mt = o + 9e5),
-        ft && ft.data
-          ? Object.assign({}, ft.data, {
-              stale: !0,
-              error:
-                "CF API \u9650\u6d41(429)\uff0c\u663e\u793a\u7f13\u5b58\u6570\u636e\uff08\u53ef\u80fd\u6ede\u540e\uff09",
-            })
-          : {
-              configured: !0,
-              error:
-                "CF API \u9650\u6d41(429)\uff0c\u8bf7 15 \u5206\u949f\u540e\u518d\u8bd5",
-            })
+    const e = (t && t.message) || String(t),
+      c = (ft && ft.data) || (await Je("quota:last:" + n, "json"));
+    if (e.indexOf("429") >= 0) {
+      mt = o + 3e5;
+      return c && c.limit
+        ? Object.assign({}, c, {
+            stale: !0,
+            error:
+              "CF API \u9650\u6d41(429)\uff0c\u663e\u793a\u7f13\u5b58\u6570\u636e\uff08\u53ef\u80fd\u6ede\u540e\uff09",
+          })
+        : {
+            configured: !0,
+            error:
+              "CF API \u9650\u6d41(429)\uff0c\u8bf7 3 \u5206\u949f\u540e\u518d\u8bd5",
+          };
+    }
+    return c && c.limit
+      ? Object.assign({}, c, {
+          stale: !0,
+          error: e + "\uff08\u663e\u793a\u7f13\u5b58\u6570\u636e\uff09",
+        })
       : { configured: !0, error: e };
   }
 }
@@ -2167,12 +2318,113 @@ const xt = [
 // ---- 数据面统一上限（全局常量，不接受配置项覆盖）----
 const _NET_LIMITS = Object.freeze({
   connectTimeoutMs: 1000,
+  telegramConnectTimeoutMs: 4000,
   readTimeoutDefaultMs: 6000,
   readTimeoutMaxMs: 12000,
   raceMax: 6,
   writeQueueItems: 256,
   writeQueueBytes: 4194304,
+  downlinkChunkBytes: 32768,
+  downlinkYieldBytes: 262144,
 });
+const _WS_DOWNLINK_STATES = new WeakMap();
+function _sendWebSocketDownlinkV317(t, e) {
+  const n = e instanceof Uint8Array ? e : new Uint8Array(e || 0);
+  if (!n.byteLength) return Promise.resolve();
+  let r = _WS_DOWNLINK_STATES.get(t);
+  r ||
+    ((r = { tail: Promise.resolve(), error: null, yielded: 0 }),
+    _WS_DOWNLINK_STATES.set(t, r));
+  const o = r.tail.then(async () => {
+    if (r.error) throw r.error;
+    for (let e2 = 0; e2 < n.byteLength; e2 += _NET_LIMITS.downlinkChunkBytes) {
+      if ("number" == typeof t.readyState && t.readyState > 1)
+        throw new Error("WebSocket 已关闭，无法继续发送下行数据");
+      const a = n.subarray(
+          e2,
+          Math.min(e2 + _NET_LIMITS.downlinkChunkBytes, n.byteLength),
+        ),
+        s = t.send(a);
+      s && "function" == typeof s.then && (await s);
+      r.yielded += a.byteLength;
+      if (r.yielded >= _NET_LIMITS.downlinkYieldBytes) {
+        r.yielded = 0;
+        await new Promise((t2) => setTimeout(t2, 0));
+      }
+    }
+  });
+  return (
+    (r.tail = o.catch((t2) => {
+      throw ((r.error = r.error || t2), t2);
+    })),
+    r.tail.catch(() => {}),
+    r.tail
+  );
+}
+function _flushWebSocketDownlinkV317(t) {
+  const e = _WS_DOWNLINK_STATES.get(t);
+  return e ? e.tail : Promise.resolve();
+}
+function _createXhttpDownlinkV317(t, e, n, r) {
+  const o = (e || [])
+      .map((t2) => (t2 instanceof Uint8Array ? t2 : new Uint8Array(t2 || 0)))
+      .filter((t2) => t2.byteLength),
+    a = t.readable.getReader();
+  let s = 0,
+    i = !1;
+  const c = async (e2) => {
+    if (i) return;
+    i = !0;
+    if (e2)
+      try {
+        await a.cancel();
+      } catch (t2) {}
+    try {
+      a.releaseLock();
+    } catch (t2) {}
+    try {
+      t.close();
+    } catch (t2) {}
+  };
+  return new ReadableStream({
+    async pull(t2) {
+      if (n && n()) return (t2.close(), void (await c(!0)));
+      if (s < o.length) return void t2.enqueue(o[s++]);
+      try {
+        const { done: e2, value: n2 } = await a.read();
+        if (e2) return (t2.close(), void (await c(!1)));
+        n2 && n2.byteLength && t2.enqueue(n2);
+      } catch (e2) {
+        (console.warn(
+          "[XHTTP下行] 读取失败:",
+          (e2 && e2.message) || String(e2),
+        ),
+          t2.error(e2),
+          await c(!0));
+      }
+    },
+    async cancel() {
+      try {
+        r && r();
+      } finally {
+        await c(!0);
+      }
+    },
+  });
+}
+function _isTelegramTarget(t) {
+  const e = String(t || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+  if (
+    /^149\.154\.(?:16\d|17[0-5])\./.test(e) ||
+    /^91\.108\.(?:[4-9]|1\d|2[0-3]|5[6-9])\./.test(e) ||
+    /^185\.76\.151\./.test(e)
+  )
+    return !0;
+  return /^(?:2001:b28:f23[cd-f]|2001:67c:4e8):/i.test(e);
+}
 function _boundedInt(t, e, n, r) {
   const o = Number.parseInt(t, 10);
   return Number.isFinite(o) ? Math.max(n, Math.min(r, o)) : e;
@@ -2246,7 +2498,7 @@ function Tt(t, n, r, o) {
     s = n.includes(":") && !n.startsWith("[") ? `[${n}]` : n,
     i = encodeURIComponent,
     c = !O.has(Number(r)),
-    l = "/" + t.path + (c ? "?ed=2048" : "");
+    l = "/" + t.path + (c && t.tlsOnly ? "?ed=2048" : "");
   let u = c
     ? e("c2VjdXJpdHk9") +
       "tls&sni=" +
@@ -3240,7 +3492,17 @@ async function Dt(t, r, o, a, s, 连接头) {
           return await X(o.map((t) => () => d(() => It(t))));
         });
     },
-    S = () => d(() => It(I)),
+    // Telegram DC 在部分 Cloudflare 机房建立 TCP 会超过通用的 1 秒上限。
+    // 参考实现使用约 4 秒；仅对 Telegram 官方网段放宽，其他目标仍保持 1 秒。
+    S = () =>
+      d(() =>
+        It(
+          I,
+          _isTelegramTarget(t.addr)
+            ? _NET_LIMITS.telegramConnectTimeoutMs
+            : void 0,
+        ),
+      ),
     v = u ? () => d(() => u(I)) : null;
   if ("only" === c && v) return (await v()) || h();
   if ("" === c && v) {
@@ -3770,7 +4032,7 @@ async function he(t, e) {
 function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
   const d = t.host,
     h = "/" + t.path,
-    f = h + "?ed=2048",
+    f = t.tlsOnly ? h + "?ed=2048" : h,
     m = t.alpn
       ? t.alpn
           .split(",")
@@ -3876,7 +4138,7 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
   T.sort((t, e) => (443 === t.port ? 0 : 1) - (443 === e.port ? 0 : 1));
   const k = "custom" === ((t.optimizer && t.optimizer.subMode) || ""),
     M = T.map((t) => t.name),
-    N = t.homeWan && M.length ? "\u96a7\u9053\u524d\u7f6e" : "",
+    N = t.homeWan && M.length ? "\u5bb6\u5bbd\u524d\u7f6e" : "",
     H = (function (t) {
       if (!t || !t.length) return t;
       const e = t[0],
@@ -3910,7 +4172,7 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
             "\u76f4\u63a5\u8fde\u63a5",
             "\u5bb6\u5bbd\u81ea\u52a8",
             "\u5bb6\u5bbd\u51fa\u53e3",
-            "\u96a7\u9053\u524d\u7f6e",
+            "\u5bb6\u5bbd\u524d\u7f6e",
             "AI\u81ea\u52a8",
             "AI\u4f18\u9009",
             "\u6d41\u5a92\u4f53\u81ea\u52a8",
@@ -3951,7 +4213,7 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
         });
       })(t, N),
     ),
-    E = !(!t.homeWan || k);
+    E = !!t.homeWan;
   if ((H.length && T.push(...H), u && u.length)) {
     const t = u.map(function (t) {
       const n = {
@@ -3992,6 +4254,58 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
   const O = (function (t, n) {
       const r = "https://www.gstatic.com/generate_204",
         o = "https://www.gstatic.com/generate_204";
+      if (E && H.length) {
+        const n = H.map((t) => at(t.name)),
+          o = M.map(at);
+        return (
+          "# ==================== \u76d1\u542c\u5668 ====================\n" +
+          "listeners:\n" +
+          "  - {name: SS-IN, type: " +
+          e("c2hhZG93c29ja3M=") +
+          ", listen: '::', port: 10000, " +
+          e("dWRwOg==") +
+          " true, password: Xf3#Lp9WqZ, cipher: " +
+          e("YWVzLTI1Ni1nY20=") +
+          "}\n" +
+          "  - {name: MIXED-AL, type: mixed, port: 50007, proxy: \u4e00\u952e\u8fde\u63a5}\n\n" +
+          "# ==================== \u7b56\u7565\u7ec4 ====================\n" +
+          e("cHJveHktZ3JvdXA=") +
+          "s:\n" +
+          "  - {name: \u4e00\u952e\u8fde\u63a5, type: select, " +
+          e("cHJveGllcw==") +
+          ": [\u5bb6\u5bbd\u51fa\u53e3, \u76f4\u63a5\u8fde\u63a5]}\n" +
+          "  - {name: \u5bb6\u5bbd\u51fa\u53e3, type: select, " +
+          e("cHJveGllcw==") +
+          ": [\u5bb6\u5bbd\u81ea\u52a8, " +
+          n.join(", ") +
+          ", \u76f4\u63a5\u8fde\u63a5]}\n" +
+          "  - {name: \u5bb6\u5bbd\u81ea\u52a8, type: " +
+          e("dXJsLXRlc3Q=") +
+          ", " +
+          e("cHJveGllcw==") +
+          ": [" +
+          n.join(", ") +
+          "], url: '" +
+          r +
+          "', interval: 600, timeout: 8000, lazy: true, hidden: true, " +
+          e("ZW1wdHktZmFsbGJhY2s=") +
+          ": REJECT}\n" +
+          "  - {name: \u5bb6\u5bbd\u524d\u7f6e, type: " +
+          e("dXJsLXRlc3Q=") +
+          ", " +
+          e("cHJveGllcw==") +
+          ": [" +
+          o.join(", ") +
+          "], url: '" +
+          r +
+          "', interval: 600, timeout: 8000, lazy: true, " +
+          e("ZW1wdHktZmFsbGJhY2s=") +
+          ": REJECT}\n" +
+          "  - {name: \u76f4\u63a5\u8fde\u63a5, type: select, " +
+          e("cHJveGllcw==") +
+          ": [DIRECT]}\n"
+        );
+      }
       if (!n)
         return (
           "# ==================== \u7b56\u7565\u7ec4 ====================\n" +
@@ -4299,7 +4613,7 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
     e("Z2Vvc2l0ZQ==") +
     " \u56fd\u5185\u57df\u540d\u515c\u5e95\uff08\u8986\u76d6\u89c4\u5219\u96c6\u672a\u6536\u5f55\u7684\u56fd\u5185\u57df\u540d\uff0c\u5148\u4e8e " +
     e("R0VPSVA=") +
-    " \u547d\u4e2d\uff09\n  # \u963b\u6b62 QUIC \u8d70\u51fa\u53e3\uff08\u5f3a\u5236\u56de\u9000 TCP\uff0c\u907f\u514d QUIC \u7ed5\u8fc7\u51fa\u53e3 / \u88ab\u5e72\u6270\uff09\u3002\n  # \u653e\u5728\u76f4\u8fde\u89c4\u5219\u4e4b\u540e\uff1a\u76f4\u8fde QUIC\uff08\u5927\u9646 / \u5fae\u8f6f / \u82f9\u679c\uff09\u4e0d\u53d7\u5f71\u54cd\u3002\u5982\u9700 Telegram \u8bed\u97f3\u7b49 UDP\uff0c\u53ef\u5220\u9664\u6b64\u884c\u3002\n  - AND,((DST-PORT,443),(NETWORK,UDP)),REJECT\n\n  # \u5e38\u7528\u56fd\u5916\u670d\u52a1\uff08\u7edf\u4e00\u8d70\u4e00\u952e\u8fde\u63a5\uff09\n  - " +
+    " \u547d\u4e2d\uff09\n  # \u5e38\u7528\u56fd\u5916\u670d\u52a1\uff08\u7edf\u4e00\u8d70\u4e00\u952e\u8fde\u63a5\uff09\n  - " +
     e("UlVMRS1TRVQ=") +
     ",AI,\u4e00\u952e\u8fde\u63a5\n  - " +
     e("UlVMRS1TRVQ=") +
@@ -4370,24 +4684,25 @@ function fe(t, n, r, o, a, s, l, u, p, frontGroup) {
           a = t.slice().sort((t, e) => (t < e ? -1 : t > e ? 1 : 0)),
           i =
             o && o.length
-              ? `  # ${"\u5bb6\u5bbd\u96a7\u9053\u524d\u7f6e\uff1a"}CF ${"\u4f18\u9009\u8282\u70b9\u81ea\u52a8\u6d4b\u6d3b\uff0c\u5bb6\u5bbd"} openvpn ${"\u7ecf\u6b64\u62e8\u53f7\uff08"}${e("ZGlhbGVy")}-proxy${"\uff09"}\n  - {name: ${"\u96a7\u9053\u524d\u7f6e"}, type: ${e("dXJsLXRlc3Q=")}, ${e("cHJveGllcw==")}: [${o.map(at).join(", ")}], url: 'https://www.gstatic.com/generate_204', interval: 600, lazy: true, hidden: true, ${e("ZW1wdHktZmFsbGJhY2s=")}: REJECT}\n`
+              ? `  # ${"\u5bb6\u5bbd\u524d\u7f6e\uff1a"}CF ${"\u4f18\u9009\u8282\u70b9\u81ea\u52a8\u6d4b\u6d3b\uff0c\u5bb6\u5bbd"} openvpn ${"\u7ecf\u6b64\u62e8\u53f7\uff08"}${e("ZGlhbGVy")}-proxy${"\uff09"}\n  - {name: ${"\u5bb6\u5bbd\u524d\u7f6e"}, type: ${e("dXJsLXRlc3Q=")}, ${e("cHJveGllcw==")}: [${o.map(at).join(", ")}], url: 'https://www.gstatic.com/generate_204', interval: 600, lazy: true, ${e("ZW1wdHktZmFsbGJhY2s=")}: REJECT}\n`
               : "",
           c = `  # ${"\u5bb6\u5bbd\u6a21\u5f0f\uff1a10 \u5206\u949f\u6d4b\u6d3b\u4e00\u6b21\uff0c\u81ea\u52a8\u5207\u5230\u53ef\u7528\u7684\u5bb6\u5bbd\u8282\u70b9"}\n  - {name: ${"\u5bb6\u5bbd\u81ea\u52a8"}, type: ${e("dXJsLXRlc3Q=")}, ${e("cHJveGllcw==")}: [${t.map(at).join(", ")}], url: 'https://www.gstatic.com/generate_204', interval: 600, lazy: true, hidden: true, ${e("ZW1wdHktZmFsbGJhY2s=")}: REJECT}\n`,
           l = `  # ${"\u5bb6\u5bbd\u6a21\u5f0f\uff1a"}VPN Gate OpenVPN ${"\u51fa\u53e3\uff08\u591a\u53f0\u5bb6\u5bbd\u8282\u70b9\uff0c\u7ecf"} ${e("ZGlhbGVy")}-proxy ${"\u96a7\u9053\u62e8\u53f7\uff09"}\n  - {name: ${"\u5bb6\u5bbd\u51fa\u53e3"}, type: select, ${e("cHJveGllcw==")}: [${"\u5bb6\u5bbd\u81ea\u52a8"}, ${a.map(at).join(", ")}, ${"\u76f4\u63a5\u8fde\u63a5"}]}\n`;
-        ((s = s.replace(
-          "# ==================== \u89c4\u5219\u8def\u7531 ====================",
-          i +
-            c +
-            l +
-            "# ==================== \u89c4\u5219\u8def\u7531 ====================",
-        )),
+        (!s.includes("name: \u5bb6\u5bbd\u51fa\u53e3") &&
           (s = s.replace(
-            "  - MATCH,\u4e00\u952e\u8fde\u63a5",
-            "  # \u5bb6\u5bbd\u6a21\u5f0f\uff1aVPN Gate \u76f8\u5173\u6d41\u91cf\u8d70\u5bb6\u5bbd\u51fa\u53e3\uff08OpenVPN \u7ecf CF \u96a7\u9053\uff09\n  - DOMAIN-SUFFIX,vpngate.net,\u5bb6\u5bbd\u51fa\u53e3\n" +
-              (r
-                ? "  - MATCH,\u5bb6\u5bbd\u51fa\u53e3"
-                : "  - MATCH,\u4e00\u952e\u8fde\u63a5"),
+            "# ==================== \u89c4\u5219\u8def\u7531 ====================",
+            i +
+              c +
+              l +
+              "# ==================== \u89c4\u5219\u8def\u7531 ====================",
           )));
+        s = s.replace(
+          "  - MATCH,\u4e00\u952e\u8fde\u63a5",
+          "  # \u5bb6\u5bbd\u6a21\u5f0f\uff1aVPN Gate \u76f8\u5173\u6d41\u91cf\u8d70\u5bb6\u5bbd\u51fa\u53e3\uff08OpenVPN \u7ecf CF \u96a7\u9053\uff09\n  - DOMAIN-SUFFIX,vpngate.net,\u5bb6\u5bbd\u51fa\u53e3\n" +
+            (r
+              ? "  - MATCH,\u5bb6\u5bbd\u51fa\u53e3"
+              : "  - MATCH,\u4e00\u952e\u8fde\u63a5"),
+        );
       }
       return (function (t, n) {
         try {
@@ -4691,7 +5006,16 @@ async function me(t, e = 100, n = 300, r = !1, o = !0, s = !1) {
               } catch (t) {}
             (/^https?:\/\//i.test(e) || (e = "https://" + e), (t = e));
           }
-          const i = "url:" + t + (r ? "|rf" : "") + (o ? "" : "|raw"),
+          // 远程源缓存必须区分本次解析上限。否则用户先以 200 条访问后，
+          // 再把精确节点数调到 1000，仍会复用首次只解析 200 条的缓存。
+          // schema 标记同时淘汰旧版本中已丢失自定义名称的缓存。
+          const i =
+              "url:v317-custom-names:" +
+              t +
+              (r ? "|rf" : "") +
+              (o ? "" : "|raw") +
+              "|limit:" +
+              e,
             l = "srccache:" + Wt(i).slice(0, 24),
             u = se.get(i);
           if (u && c - u.t < 6e5) return u.ips.slice(0, e);
@@ -4899,7 +5223,9 @@ async function me(t, e = 100, n = 300, r = !1, o = !0, s = !1) {
               if (!g(r)) continue;
               d.add(a);
               const s = (n[3] || "").trim();
-              if (s && !/[\u4e00-\u9fa5]/.test(s) && !s.includes("|")) {
+              // 简单 `IP:端口#名称` 源的备注属于用户数据，应逐字保留（含中文/Emoji）。
+              // 只有带 `|` 的结构化元数据才进入下方国家/地区归一化逻辑。
+              if (s && !s.includes("|")) {
                 f.push({
                   ip: r,
                   port: o,
@@ -5466,29 +5792,19 @@ async function ge(t, n, a, s, i, c, l) {
         t.name || "\u4f18\u9009IP-" + String(H.indexOf(t) + 1).padStart(2, "0"),
     }));
   if ("custom" === b) {
-    const e = !(!t.optimizer || !t.optimizer.subIncludeDefault),
-      n = !e;
-    if (
-      ((A = await me(
-        t.preferredDomains || "",
-        n ? 200 : 40,
-        n ? 2e3 : 300,
-        e,
-        e,
-        T,
-      )),
-      e)
-    ) {
-      const t = await me(E, 40, 240, !1, !0, T),
-        e = new Set(t.map((t) => t.ip));
-      ((A = [...t, ...A.filter((t) => !e.has(t.ip))]),
-        (g.preferredIPs = [...(g.preferredIPs || []), ...R]),
-        g.optimizer || (g.optimizer = {}),
-        (g.optimizer.fillCount = Math.max(
-          parseInt(g.optimizer.fillCount) || 0,
-          800,
-        )));
-    }
+    const n = t.nodeLimit
+        ? Math.min(Math.max(parseInt(t.nodeLimitCount) || 1, 1), 1e3)
+        : 5e3;
+    // 用户来源永远优先、完整解析，不因“追加内置”开关过滤非 CF IP，也不做隐式地区兜底。
+    // 内置池只允许在后续精确数量补足阶段按差额加入。
+    A = await me(
+      t.preferredDomains || "",
+      n,
+      5e3,
+      !1,
+      !1,
+      T,
+    );
   } else if ("" === b) {
     const e = t.src || {},
       n = !0 === e.native,
@@ -5586,28 +5902,22 @@ async function ge(t, n, a, s, i, c, l) {
       (g.optimizer.fillCount = Math.max(
         parseInt(g.optimizer.fillCount) || 0,
         V ? 0 : 1e3,
-      )),
-      !1 && g.preferredIPs && g.preferredIPs.length)
-    ) {
-      const t = M.map((t, e) => ({
-          ip: t,
-          port: 443,
-          name: "\u4f18\u9009IP-S" + String(e + 1).padStart(2, "0"),
-        })),
-        e = new Set(t.map((t) => t.ip));
-      g.preferredIPs = [...t, ...g.preferredIPs.filter((t) => !e.has(t.ip))];
-    }
+      )))
+    );
   }
   if (A.length) {
     let t = A;
     const e = (g.preferredIPs || []).length;
-    ((t = t.map((t, n) =>
-      /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}-\d+$/.test(t.name || "")
-        ? Object.assign({}, t, {
-            name: "\u4f18\u9009IP-" + String(e + n + 1).padStart(2, "0"),
-          })
-        : t,
-    )),
+    // 自定义订阅模式下，用户源提供的名称属于订阅数据本身，必须原样保留。
+    // 仅非自定义模式继续兼容历史的域名占位名称改写。
+    (b !== "custom" &&
+      (t = t.map((t, n) =>
+        /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}-\d+$/.test(t.name || "")
+          ? Object.assign({}, t, {
+              name: "\u4f18\u9009IP-" + String(e + n + 1).padStart(2, "0"),
+            })
+          : t,
+      )),
       (g.preferredIPs = [...(g.preferredIPs || []), ...t]));
   }
   (V &&
@@ -5632,146 +5942,20 @@ async function ge(t, n, a, s, i, c, l) {
     const e = parseInt(t.nodeLimitCount) || 0;
     e > 0 && (O = Math.min(e, 1e3));
   }
-  (t._quotaCap && (O = Math.min(O, t._quotaCap)),
-    t.cpuLimit && (O = Math.max(10, Math.floor(0.6 * O))));
+  // 下发条数只认用户显式设置的上限（精确节点数量控制 / 聚合时的 ?limit=）。
+  // 以前这里还会被「配额自动化」算出的 _quotaCap 再压一次，结果配额开到 1000、
+  // 实际只给 200 多条，用户完全看不出原因。账户日请求量归告警和严格模式管，
+  // 不再参与裁剪订阅长度。
+  t.cpuLimit && (O = Math.max(10, Math.floor(0.6 * O)));
   const W =
       "random" === b
         ? Object.assign({}, t.filter, { region: "all" })
         : t.filter,
-    D = !(!v || "custom" === b),
+    D = !!v,
     Z = String(t.mode || "").toLowerCase();
   let _ = null;
   if (e("bWFzcXVl") === Z) {
-    const n = await (async function (t, n) {
-      try {
-        return await _msCredV310(t, n);
-        if (t._mkc) return t._mkc;
-        let r = null;
-        try {
-          const e = JSON.parse(String(t.masqueConf || ""));
-          e && e.mk && e.k && e.p && (r = e);
-        } catch (t) {}
-        if (r) return (t._mkc = r);
-        const o = String((n && n.MASQUE_AUTO) || "")
-          .trim()
-          .toLowerCase();
-        if (["0", "false", "no", "off"].includes(o)) return null;
-        if (e("bWFzcXVl") !== String((t && t.mode) || "").toLowerCase())
-          return null;
-        const a = await (async function () {
-          try {
-            const t = await crypto.subtle.generateKey(
-                { name: e("RUNEU0E="), namedCurve: "P-256" },
-                !0,
-                ["sign", "verify"],
-              ),
-              n = (function (t) {
-                try {
-                  const e = Le(t.d),
-                    n = Le(t.x),
-                    r = Le(t.y);
-                  if (
-                    !e ||
-                    !n ||
-                    !r ||
-                    32 !== e.length ||
-                    32 !== n.length ||
-                    32 !== r.length
-                  )
-                    return null;
-                  const o = new Uint8Array(121);
-                  return (
-                    o.set([48, 119, 2, 1, 1, 4, 32], 0),
-                    o.set(e, 7),
-                    o.set([160, 10, 6, 8, 42, 134, 72, 206, 61, 3, 1, 7], 39),
-                    o.set([161, 68, 3, 66, 0], 51),
-                    (o[56] = 4),
-                    o.set(n, 57),
-                    o.set(r, 89),
-                    o
-                  );
-                } catch (t) {
-                  return null;
-                }
-              })(await crypto.subtle.exportKey("jwk", t.privateKey));
-            return n
-              ? {
-                  pub: ue(
-                    new Uint8Array(
-                      await crypto.subtle.exportKey("spki", t.publicKey),
-                    ),
-                  ),
-                  pri: ue(n),
-                }
-              : null;
-          } catch (t) {
-            return null;
-          }
-        })();
-        if (!a) return null;
-        let s = null;
-        for (let t = 0; t < 3 && !s; t++) {
-          try {
-            const t = await fetch(Ze, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "User-Agent": atob("b2todHRwLzMuMTIuMQ=="),
-                [atob("Q0YtQ2xpZW50LVZlcnNpb24=")]: atob("YS02LjMwLjA="),
-              },
-              body: JSON.stringify({
-                [e("ZmNtX3Rva2Vu")]: "",
-                [e("aW5zdGFsbF9pZA==")]: "",
-                key: a.pub,
-                locale: "en_US",
-                model: "PC",
-                tos: new Date().toISOString(),
-                [e("c2VyaWFsX251bWJlcg==")]: "",
-                [e("dHVubmVsX3R5cGU=")]: e("bWFzcXVl"),
-              }),
-            });
-            t.ok && (s = t);
-          } catch (t) {}
-          !s &&
-            t < 2 &&
-            (await new Promise((e) => setTimeout(e, 800 * (t + 1))));
-        }
-        if (!s) return null;
-        const i = await s.json(),
-          c = i && i.config,
-          l = c && c.peers && c.peers[0],
-          u = c && c.interface;
-        if (!l || !u || !l.public_key) return null;
-        const p = l.endpoint || {};
-        let d = String(p.host || p.v4 || p.v6 || "");
-        const h = d.lastIndexOf(":");
-        (h > 0 && (d = d.slice(0, h)),
-          (d = d || "162.159.198.2"),
-          (r = {
-            mk: 1,
-            k: a.pri,
-            p: String(l.public_key)
-              .replace(/-----[^-]+-----/g, "")
-              .replace(/\s+/g, ""),
-            a4: String((u.addresses && u.addresses.v4) || ""),
-            a6: String((u.addresses && u.addresses.v6) || ""),
-            h: d,
-            pt: Number((p.ports && p.ports[0]) || 443) || 443,
-            cid: String(c.client_id || ""),
-            at: Date.now(),
-          }));
-        try {
-          const e = JSON.parse(JSON.stringify(t));
-          (delete e._mkc,
-            (e.masqueConf = JSON.stringify(r)),
-            (t.masqueConf = e.masqueConf),
-            await he(n, e));
-        } catch (t) {}
-        return (t._mkc = r);
-      } catch (t) {
-        return null;
-      }
-    })(t, l);
+    const n = await _msCredV310(t, l);
     if (!n)
       throw new Error(
         "MASQUE 凭据生成失败: " +
@@ -5846,7 +6030,7 @@ async function ge(t, n, a, s, i, c, l) {
                 t,
                 e,
                 443,
-                "\u96a7\u9053\u524d\u7f6e-" +
+                "\u5bb6\u5bbd\u524d\u7f6e-" +
                   String(r.length + 1).padStart(2, "0"),
               ),
             ));
@@ -5855,7 +6039,14 @@ async function ge(t, n, a, s, i, c, l) {
       })(g, 0, ct(await nt(g, O, null, w), W).slice(0, 3))
     : ct(await nt(g, O, null, w), W)),
     D || (L = z(L, t, V)));
-  const Y = "custom" === b && !(t.optimizer && t.optimizer.subIncludeDefault);
+  const Y =
+    "custom" === b &&
+    !(
+      t.optimizer &&
+      t.optimizer.subIncludeDefault &&
+      t.nodeLimit &&
+      parseInt(t.nodeLimitCount) > 0
+    );
   if (
     (D ||
       Y ||
@@ -5886,36 +6077,13 @@ async function ge(t, n, a, s, i, c, l) {
                 t.push(Re(n, a, 443, s.x, { type: e("eGh0dHA=") })));
           })(n.host);
       })(L, g, O),
-    D ||
-      !0 ||
-      V ||
-      (Y && L.length > 0) ||
-      (function (t, n) {
-        const r = t.length + 3 * M.length,
-          o = new Set();
-        for (const e of t)
-          try {
-            o.add(cn(e).host);
-          } catch (t) {}
-        let a = 0;
-        for (const s of M) {
-          if (t.length >= r) break;
-          if (o.has(s)) continue;
-          (o.add(s), a++);
-          const i = Mt(
-            "\u5185\u7f6e\u00b7\u4fdd\u5e95-" + String(a).padStart(2, "0"),
-            !!n.enableVless,
-            !!n.enableTrojan,
-            !!n.enableXhttp,
-          );
-          if ((n.enableVless && t.push(Re(n, s, 443, i.v)), t.length >= r))
-            break;
-          if ((n.enableTrojan && t.push(Tt(n, s, 443, i.t)), t.length >= r))
-            break;
-          n.enableXhttp && t.push(Re(n, s, 443, i.x, { type: e("eGh0dHA=") }));
-        }
-      })(L, g),
-    !D && (!_ || !_.length) && t.nodeLimit && b && !Y && L.length < O)
+
+    !D &&
+      (!_ || !_.length) &&
+      t.nodeLimit &&
+      "random" !== b &&
+      !Y &&
+      L.length < O)
   ) {
     const t = O - L.length,
       e = new Set();
@@ -6000,7 +6168,7 @@ async function ge(t, n, a, s, i, c, l) {
         );
       });
     })(L, d, p)),
-    !(L.length || (_ && _.length)))
+    !Y && !(L.length || (_ && _.length)))
   )
     for (let t = 0; t < M.length; t++)
       try {
@@ -6008,26 +6176,24 @@ async function ge(t, n, a, s, i, c, l) {
           Re(w, M[t], 443, "\u515c\u5e95-" + String(t + 1).padStart(2, "0")),
         );
       } catch (t) {}
+  // 额度监控只改名，不再创建 quota-monitor.cfnext.invalid 假节点：
+  // 从本次已下发的真实节点中随机选一条，完整保留协议、地址、端口和传输参数。
   try {
-    let e = "\ud83d\udcca \u989d\u5ea6\u76d1\u63a7\u5df2\u8fde\u63a5 (10\u4e07\u6b21/\u65e5)",
-      n = "quota-100k.cloudflare.com";
-    try {
-      const r = await pt(l || {}, t).catch(() => null);
-      r &&
-        r.today &&
-        ((e =
+    const r = await pt(l || {}, t).catch(() => null);
+    if (r && r.configured && L.length) {
+      // 只要面板里填了账户 ID + API Token 就下发；API 抖动/429 时退回 0% 显示，
+      // 避免监控名称在节点列表里时有时无。
+      const e =
           "\ud83d\udcca \u5df2\u7528: " +
-          (r.percent || 0) +
+          ("number" == typeof r.percent ? r.percent : 0) +
           "% \u00b7 \u5269\u4f59: " +
-          (r.remaining || 0) +
-          "\u6b21"),
-        (n =
-          (r.today.requests || 0) +
-          "-used." +
-          (r.remaining || 0) +
-          "-left.cf"));
-    } catch (t) {}
-    L.unshift(Re(w, n, 443, e));
+          ("number" == typeof r.remaining ? r.remaining : 1e5) +
+          "\u6b21",
+        n = Math.floor(Math.random() * L.length),
+        o = String(L[n]),
+        a = o.indexOf("#");
+      L[n] = (a >= 0 ? o.slice(0, a) : o) + "#" + ve(e);
+    }
   } catch (t) {}
   const j = String(t.mode || "").toLowerCase(),
     $ = "home" === j,
@@ -6047,7 +6213,14 @@ async function ge(t, n, a, s, i, c, l) {
           ($ ? "\u5bb6\u5bbd" : "MASQUE") +
           " \u6a21\u5f0f\uff1a\u672c\u8ba2\u9605\u683c\u5f0f\u4e0d\u652f\u6301\u8be5\u6a21\u5f0f\u7684\u539f\u751f\u8282\u70b9\uff0c\u672a\u4e0b\u53d1 Worker \u8282\u70b9\u3002\u8bf7\u4f7f\u7528 Clash/Mihomo \u517c\u5bb9\u683c\u5f0f\u3002\n",
       };
-    L = [];
+    // 家宽模式必须留着「家宽前置」节点：家宽 openvpn 靠 dialer-proxy 经它拨号，
+    // 订阅里的「家宽前置」代理组也是拿这批节点的名字建的。此前这里把节点整表清空，
+    // 前置节点跟着一起没了，客户端只看得到家宽节点、没有 CF 前置，openvpn 也拨不出去。
+    // 非自定义订阅下 L 早被前置构造替换成 3 个前置节点，自定义订阅保留用户自己的节点，
+    // 两种都只把额度监控那个假域名节点剔掉（L 里存的是 URI 字符串，直接按串判）。
+    L = $
+      ? L.filter((t) => String(t || "").indexOf("quota-monitor.") < 0)
+      : [];
   }
   let K, tt;
   const et = () => {
@@ -6077,7 +6250,7 @@ async function ge(t, n, a, s, i, c, l) {
     e("c2luZy1ib3g=") === N ||
     e("aGlkZGlmeQ==") === N
   )
-    ((K = "application/json"), (tt = Me(g, L)));
+    ((K = "application/json"), (tt = Me(g, L, new URL(n).origin + "/crules/" + Ot(g), /(^|\.)workers\.dev$/i.test(new URL(n).host))));
   else if (e("c3VyZ2U=") === N) ((K = "text/plain"), (tt = Ut(g, L)));
   else if (e("c3VyZmJvYXJk") === N) ((K = "text/plain"), (tt = Ft(g, L)));
   else if (e("bG9vbg==") === N) ((K = "text/plain"), (tt = oe(g, L)));
@@ -6114,7 +6287,7 @@ async function ge(t, n, a, s, i, c, l) {
   else {
     if (o.test(s)) return et();
     s.includes(e("c2luZy1ib3g="))
-      ? ((K = "application/json"), (tt = Me(g, L)))
+      ? ((K = "application/json"), (tt = Me(g, L, new URL(n).origin + "/crules/" + Ot(g), /(^|\.)workers\.dev$/i.test(new URL(n).host))))
       : s.includes(e("c3VyZ2U="))
         ? ((K = "text/plain"), (tt = Ut(g, L)))
         : s.includes(e("c3VyZmJvYXJk"))
@@ -6340,7 +6513,9 @@ function Re(t, n, r, o, a = {}) {
             ),
           )))
       : (u += "&" + e("dHlwZT13cw==")),
-    (u += "&path=" + l("/" + t.path + (!p && c ? "?ed=2048" : ""))),
+    (u +=
+      "&path=" +
+      l("/" + t.path + (!p && c && t.tlsOnly ? "?ed=2048" : ""))),
     t.alpn &&
       (u +=
         "&" +
@@ -6367,9 +6542,10 @@ function ke(t) {
     "https://runtime-cache.invalid/" + encodeURIComponent(String(t)),
   );
 }
-function Me(t, n) {
+function Me(t, n, _rb, _nr) {
   const r = t.host,
     o = "/" + t.path,
+    _ed = !!t.tlsOnly,
     a = t.alpn
       ? t.alpn
           .split(",")
@@ -6408,15 +6584,17 @@ function Me(t, n) {
         g =
           e("eGh0dHA=") === h
             ? { type: e("eGh0dHA="), mode: e("c3RyZWFtLW9uZQ=="), path: o }
-            : d
-              ? {
-                  type: "ws",
-                  path: o,
-                  max_early_data: 2048,
-                  early_data_header_name: "Sec-WebSocket-Protocol",
-                  headers: { Host: r },
-                }
-              : { type: "ws", path: o, headers: { Host: r } };
+            : {
+                type: "ws",
+                path: o,
+                ...(d && _ed
+                  ? {
+                      max_early_data: 2048,
+                      early_data_header_name: "Sec-WebSocket-Protocol",
+                    }
+                  : {}),
+                headers: { Host: r },
+              };
       return p
         ? {
             type: e("dHJvamFu"),
@@ -6438,6 +6616,10 @@ function Me(t, n) {
           };
     }),
     c = i.map((t) => t.tag),
+    // 额度监控节点排在列表首位只是为了显示额度，它是个必然 NXDOMAIN 的假域名，
+    // 不能当 selector / route.final 的默认落点：否则刚导入、还没手动选节点时，
+    // 所有走兜底规则的流量（包括电报按 IP 直连的 DC）都会落到一个连不通的节点上。
+    dk = (i.find((t) => String(t.server || "").indexOf("quota-monitor.") < 0) || i[0] || {}).tag,
     l = [
       [e("Z2Vvc2l0ZQ==") + "-cn", "\ud83c\udfaf \u5168\u7403\u76f4\u8fde"],
       [e("Z2Vvc2l0ZQ==") + "-google", "\ud83c\udf10 \u8c37\u6b4c\u670d\u52a1"],
@@ -6480,11 +6662,15 @@ function Me(t, n) {
             action: "route",
             server: "dns-direct",
           },
-          {
-            rule_set: e("Z2Vvc2l0ZQ==") + "-cn",
-            action: "route",
-            server: "dns-direct",
-          },
+          ...(_nr
+            ? []
+            : [
+                {
+                  rule_set: e("Z2Vvc2l0ZQ==") + "-cn",
+                  action: "route",
+                  server: "dns-direct",
+                },
+              ]),
           { action: "route", server: "dns-fakeip" },
         ],
         final: "dns-remote",
@@ -6497,15 +6683,6 @@ function Me(t, n) {
           listen: "127.0.0.1",
           listen_port: 2080,
         },
-        {
-          type: "tun",
-          tag: "tun-in",
-          interface_name: "tun0",
-          address: ["172.19.0.1/30"],
-          mtu: 9e3,
-          auto_route: !0,
-          strict_route: !0,
-        },
       ],
       [e("b3V0Ym91bmRz")]: [
         ...i,
@@ -6514,7 +6691,8 @@ function Me(t, n) {
         {
           type: "selector",
           tag: "\ud83d\ude80 \u8282\u70b9\u9009\u62e9",
-          [e("b3V0Ym91bmRz")]: c,
+          [e("b3V0Ym91bmRz")]: c.length ? c : ["direct"],
+          default: dk || void 0,
         },
         {
           type: "selector",
@@ -6556,15 +6734,29 @@ function Me(t, n) {
         },
       ],
       route: {
-        rules: [
-          { action: "sniff" },
-          { protocol: "dns", action: "hijack-dns" },
-          { ip_is_private: !0, [e("b3V0Ym91bmQ=")]: "direct" },
-          ...l.map(([t, n]) => ({ rule_set: [t], [e("b3V0Ym91bmQ=")]: n })),
-          { rule_set: e("Z2VvaXA=") + "-cn", [e("b3V0Ym91bmQ=")]: "direct" },
-          { ip_is_private: !0, action: "reject" },
-        ],
-        rule_set: [
+        rules: _nr
+          ? [
+              { action: "sniff" },
+              { protocol: "dns", action: "hijack-dns" },
+              { ip_is_private: !0, [e("b3V0Ym91bmQ=")]: "direct" },
+              { ip_is_private: !0, action: "reject" },
+            ]
+          : [
+              { action: "sniff" },
+              { protocol: "dns", action: "hijack-dns" },
+              { ip_is_private: !0, [e("b3V0Ym91bmQ=")]: "direct" },
+              ...l.map(([t, n]) => ({ rule_set: [t], [e("b3V0Ym91bmQ=")]: n })),
+              // 电报按 IP 直连 DC，域名规则集接不住，这里用 IP 规则集兜底
+              {
+                rule_set: [e("Z2VvaXA=") + "-telegram"],
+                [e("b3V0Ym91bmQ=")]: "\ud83c\udf0d \u56fd\u5916\u5a92\u4f53",
+              },
+              { rule_set: e("Z2VvaXA=") + "-cn", [e("b3V0Ym91bmQ=")]: "direct" },
+              { ip_is_private: !0, action: "reject" },
+            ],
+        rule_set: _nr
+          ? []
+          : [
           ...l.map(([t]) => {
             const n = t.replace(
               e("Z2Vvc2l0ZQ==") + "-",
@@ -6574,30 +6766,47 @@ function Me(t, n) {
               type: "remote",
               tag: t,
               format: "binary",
-              url:
-                "https://cdn.jsdelivr.net/gh/" +
-                e("TWV0YUN1YmVY") +
-                "/" +
-                e("bWV0YS1ydWxlcy1kYXQ=") +
-                "@sing/geo/" +
-                n +
-                ".srs",
-              download_detour: "direct",
+              url: _rb
+                ? _rb + "/" + t + ".srs"
+                : "https://cdn.jsdelivr.net/gh/" +
+                  e("TWV0YUN1YmVY") +
+                  "/" +
+                  e("bWV0YS1ydWxlcy1kYXQ=") +
+                  "@sing/geo/" +
+                  n +
+                  ".srs",
+              download_detour: "\ud83d\ude80 \u8282\u70b9\u9009\u62e9",
             };
           }),
           {
             type: "remote",
+            tag: e("Z2VvaXA=") + "-telegram",
+            format: "binary",
+            url: _rb
+              ? _rb + "/geoip-telegram.srs"
+              : "https://cdn.jsdelivr.net/gh/" +
+                e("TWV0YUN1YmVY") +
+                "/" +
+                e("bWV0YS1ydWxlcy1kYXQ=") +
+                "@sing/geo/" +
+                e("Z2VvaXA=") +
+                "/telegram.srs",
+            download_detour: "\ud83d\ude80 \u8282\u70b9\u9009\u62e9",
+          },
+          {
+            type: "remote",
             tag: e("Z2VvaXA=") + "-cn",
             format: "binary",
-            url:
-              "https://cdn.jsdelivr.net/gh/" +
-              e("TWV0YUN1YmVY") +
-              "/" +
-              e("bWV0YS1ydWxlcy1kYXQ=") +
-              "@sing/geo/" +
-              e("Z2VvaXA=") +
-              "/cn.srs",
-            download_detour: "direct",
+            url: _rb
+              ? _rb + "/geoip-cn.srs"
+              : "https://cdn.jsdelivr.net/gh/" +
+                e("TWV0YUN1YmVY") +
+                "/" +
+                e("bWV0YS1ydWxlcy1kYXQ=") +
+                "@sing/geo/" +
+                e("Z2VvaXA=") +
+                "/cn.srs",
+            download_detour: "\ud83d\ude80 \u8282\u70b9\u9009\u62e9",
           },
         ],
         final: "\ud83d\udc1f \u6f0f\u7f51\u4e4b\u9c7c",
@@ -7018,7 +7227,7 @@ export default {
         return dt();
       if ("crules" === p[0] && 3 === p.length && p[1] === Ot(s))
         return (async function (t, n) {
-          const r = String(n || "").replace(/\.(mrs|yaml|yml|txt|list)$/i, ""),
+          const r = String(n || "").replace(/\.(mrs|yaml|yml|txt|list|srs)$/i, ""),
             o = d[r];
           if (!o) return Ve({ ok: !1, msg: "unknown rule set" }, 404);
           const a = Date.now(),
@@ -7098,6 +7307,7 @@ export default {
         g =
           p[0] === u ||
           (!!m && p[0] === m) ||
+          (!u && ("cf" === p[0] || "" === p[0])) ||
           ((function (t, e) {
             try {
               const n = String((e && e.API) || (e && e.GATE) || "").trim();
@@ -7112,6 +7322,10 @@ export default {
           })(t, n) &&
             ("api" === p[1] || "sub" === p[1]));
       if ("" === p[0]) return dt();
+      // 前端（Pages）只配置了后端地址与 API 密钥，段可能留空或与后端当前 uuid 不一致；
+      // 请求到这里时上面的 X-CF-Api/X-CF-Gate 校验已经通过，所以订阅入口不再要求首段匹配。
+      if ("api" === p[0] && "config" === p[1] && "GET" === t.method)
+        return Ve({ ok: !0, data: Object.assign({}, s, { version: i }) });
       if (g && 1 === p.length) {
         if ("websocket" === a)
           return sn(t, "data")
@@ -7136,11 +7350,7 @@ export default {
                   _q = [],
                   _qb = 0,
                   _drain = !1;
-                const d = (t) => {
-                    try {
-                      a.send(t);
-                    } catch (t) {}
-                  };
+                const d = (t) => _sendWebSocketDownlinkV317(a, t);
                 // ---- 统一拆除 / 有界写入队列 / 连接代际 ----
                 const _close = (t, e, n) => {
                     if (_closed) return;
@@ -7290,7 +7500,7 @@ export default {
                     !p &&
                       m &&
                       2 !== f.command &&
-                      ((p = !0), d(new Uint8Array([0, 0])));
+                      ((p = !0), await d(new Uint8Array([0, 0])));
                     const g = Ge(
                       l.byteLength > f.headerLength
                         ? l.subarray(f.headerLength)
@@ -7413,7 +7623,7 @@ export default {
                               (m.set(t, g), (g += t.byteLength));
                             return m;
                           })(t);
-                          e && d(e);
+                          e && (await d(e));
                         }
                       } catch (t) {}
                       _close(!0, 1e3);
@@ -7431,28 +7641,41 @@ export default {
                       (i = y.writable.getWriter()),
                       y._preamble &&
                         y._preamble.byteLength > 0 &&
-                        d(y._preamble),
+                        (await d(y._preamble)),
                       l &&
                         l.byteLength > f.headerLength &&
                         _push(l.subarray(f.headerLength), !0),
                       (l = null),
                       (_reader = y.readable.getReader()),
                       (async function (t, e, n, o) {
+                        let r = null;
                         try {
                           for (;;) {
-                            const { done: n, value: r } = await t.read();
-                            if (n) break;
+                            const { done: n2, value: r2 } = await t.read();
+                            if (n2) break;
                             if (!o()) break;
-                            e(r);
+                            await e(r2);
                           }
-                        } catch (t) {}
+                          await _flushWebSocketDownlinkV317(a);
+                        } catch (t2) {
+                          r = t2;
+                          console.warn(
+                            "[WebSocket下行] 转发失败:",
+                            (t2 && t2.message) || String(t2),
+                          );
+                        }
                         try {
-                          n && n();
-                        } catch (t) {}
+                          n && n(r);
+                        } catch (t2) {}
                       })(
                         _reader,
                         d,
-                        () => _close(!0, 1e3),
+                        (t2) =>
+                          _close(
+                            !0,
+                            t2 ? 1011 : 1e3,
+                            t2 ? (t2 && t2.message) || String(t2) : "",
+                          ),
                         () => !_closed && _myGen === _gen,
                       ));
                   },
@@ -7498,10 +7721,10 @@ export default {
                       ? r
                       : null;
                   })(t.headers.get("sec-websocket-protocol"), n);
-                (f &&
-                  h(f).catch((t) => {
-                    _close(!0, 1011, (t && t.message) || t);
-                  }),
+                // Early Data 必须与后续 WebSocket message 共用同一条串行队列。
+                // 直接调用 h(f) 时，客户端紧接着送到的首个 message 会再次进入 h()，
+                // 两次握手可并发拨号；Telegram 启动流量很密集，竞态会表现为持续转圈。
+                (f && _push(f, !0),
                   a.addEventListener("message", (t) => {
                     try {
                       const e =
@@ -7574,33 +7797,12 @@ export default {
                         await s.close();
                       } catch (t) {}
                     })());
-                  const i = new ReadableStream({
-                    async start(t) {
-                      (t.enqueue(new Uint8Array([0, 0])),
-                        a._preamble &&
-                          a._preamble.byteLength > 0 &&
-                          t.enqueue(a._preamble));
-                      const e = a.readable.getReader();
-                      try {
-                        for (;;) {
-                          if (_aborted) break;
-                          const { done: n, value: r } = await e.read();
-                          if (n) break;
-                          if (_aborted) break;
-                          t.enqueue(r);
-                        }
-                      } catch (t) {}
-                      try {
-                        t.close();
-                      } catch (t) {}
-                      try {
-                        a.close();
-                      } catch (t) {}
-                    },
-                    cancel() {
-                      _abortX();
-                    },
-                  });
+                  const i = _createXhttpDownlinkV317(
+                    a,
+                    [new Uint8Array([0, 0]), a._preamble],
+                    () => _aborted,
+                    _abortX,
+                  );
                   return new Response(i, {
                     status: 200,
                     headers: {
@@ -7661,19 +7863,14 @@ export default {
                 );
             } catch (t) {}
           const a = s;
-          if (s.quotaAuto)
-            try {
-              const t = await pt(n, s);
-              if (
-                t.configured &&
-                t.today &&
-                t.today.requests >= Math.round(6e4)
-              ) {
-                const e = t.today.requests / t.limit,
-                  n = Math.max(0.1, (1 - e) / 0.4);
-                a._quotaCap = Math.max(20, Math.round(1e3 * n));
-              }
-            } catch (t) {}
+          // 前端聚合多后端时按 ?limit= 均摊下发数量，本后端只出这么多节点
+          try {
+            const _lim = parseInt(new URL(t.url).searchParams.get("limit")) || 0;
+            _lim > 0 &&
+              ((a.nodeLimit = !0), (a.nodeLimitCount = Math.min(_lim, 1e3)));
+          } catch (_e) {}
+          // 配额自动化只负责告警和「严格模式」拦截，不再拿日请求量去压缩下发条数：
+          // 节点多少由上面的 nodeLimitCount / ?limit= 决定，账户额度紧张不该悄悄改订阅长度。
           const i = await (async function () {
               const e = s.preferredIPs || [],
                 i = (function () {
@@ -7704,7 +7901,6 @@ export default {
                   (s.optimizer && s.optimizer.subMode) || "",
                   s.host || "",
                   s.homeWan ? 1 : 0,
-                  s._quotaCap || 0,
                   String(s.mode || ""),
                   s.masqueEnable ? 1 : 0,
                   (s.masqueConf || "").length,
@@ -7896,7 +8092,9 @@ export default {
               status: {
                 version: i,
                 kind:
-                  "novel" === ut()
+                  "split" === ut()
+                    ? "\u524d\u540e\u7aef\u5206\u79bb\u7248"
+                    : "novel" === ut()
                     ? "\u5c0f\u8bf4\u6df7\u6dc6\u7248"
                     : "obfuscated" === ut()
                       ? "\u6df7\u6dc6\u7248"
@@ -7920,7 +8118,9 @@ export default {
             data: {
               version: i,
               kind:
-                "novel" === ut()
+                "split" === ut()
+                  ? "\u524d\u540e\u7aef\u5206\u79bb\u7248"
+                  : "novel" === ut()
                   ? "\u5c0f\u8bf4\u6df7\u6dc6\u7248"
                   : "obfuscated" === ut()
                     ? "\u6df7\u6dc6\u7248"
@@ -7936,13 +8136,12 @@ export default {
             },
           });
         if ("update" === a)
-          return Ve(
-            {
-              ok: !1,
-              msg: "\u5728\u7ebf\u6e90\u7801\u66f4\u65b0\u5df2\u79fb\u9664\uff0c\u8bf7\u624b\u52a8\u90e8\u7f72\u65b0\u7248\u672c",
-            },
-            410,
-          );
+          // 前后端分离版要同时更新 Pages 与 Worker 两处，没法一键覆盖，
+          // 直接明确告知用户去仓库手动更新。
+          return Ve({
+            ok: !1,
+            msg: "\u6682\u4e0d\u652f\u6301\u524d\u540e\u7aef\u5206\u79bb\u7248\uff0c\u8bf7\u5230\u4ed3\u5e93\u624b\u52a8\u66f4\u65b0\u3002",
+          });
         if ("quota" === a)
           try {
             return Ve({ ok: !0, data: await pt(n, s) });
